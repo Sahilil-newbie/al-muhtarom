@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="id"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Masuk — Yayasan Al-Muhtarom</title><meta name="theme-color" content="#0B7A2B">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head><body>
+<div class="login"><div class="box">
+  <div class="row" style="justify-content:center;margin-bottom:18px"><div class="brand" style="padding:0"><div class="lg" id="lg"></div><div><b>Yayasan Al-Muhtarom</b><small>PAUD · RA · MI Pandantoyo</small></div></div></div>
+  <div class="card" id="kotak">
+    <h2 style="font-size:24px">Masuk</h2><p class="muted small" id="sub" style="margin:4px 0 16px">Pilih jenis akun Anda.</p>
+    <div id="info"></div>
+    <div class="tabs" id="tab"><button class="on" data-t="pegawai">Pegawai</button><button data-t="murid">Murid</button><button data-t="wali">Wali Murid</button></div>
+    <div id="pegawai"><p class="muted small" style="margin-bottom:12px">Guru, wali kelas, dan staf masuk dengan akun Google yang didaftarkan sekolah.</p><div id="gbtn" style="min-height:44px"></div><div id="gpesan" class="hint"></div></div>
+    <form id="murid" hidden class="col"><div><label class="f" for="nis">NIS</label><input class="in" id="nis" autocomplete="username" placeholder="Nomor Induk Siswa"></div><div><label class="f" for="sm">Kata sandi</label><input class="in" id="sm" type="password" autocomplete="current-password"></div><button class="btn btn-pri" type="submit">Masuk</button></form>
+    <form id="wali" hidden class="col"><div><label class="f" for="wa">Nomor WhatsApp</label><input class="in" id="wa" inputmode="tel" autocomplete="username" placeholder="08123456789"></div><div><label class="f" for="sw">Kata sandi</label><input class="in" id="sw" type="password" autocomplete="current-password"></div><button class="btn btn-pri" type="submit">Masuk</button></form>
+    <div class="row sb" style="margin-top:14px"><a href="#" id="lupa" class="small" hidden>Lupa kata sandi?</a><a href="#" id="dar" class="small muted">Akses darurat</a></div>
+  </div>
+  <p class="tc muted small" style="margin-top:14px"><a href="index.html">← Kembali ke situs yayasan</a></p>
+</div></div>
+<script src="js/config.js"></script><script src="js/api.js"></script><script src="js/ui.js"></script>
+<script>
+(function(){
+  document.getElementById('lg').innerHTML=ic('grad',22);
+  if(new URLSearchParams(location.search).get('sesi')==='habis') $('#info').innerHTML=UI.alert('wr','Sesi berakhir. Silakan masuk kembali.')+'<div style="height:10px"></div>';
+  if(API.token()) { location.replace('app.html'); }
+  const tabs=$$('#tab button');
+  function pilih(t){tabs.forEach(b=>b.classList.toggle('on',b.dataset.t===t));['pegawai','murid','wali'].forEach(x=>$('#'+x).hidden=x!==t);$('#lupa').hidden=t==='pegawai';$('#lupa').dataset.j=t==='wali'?'WALI':'MURID';}
+  tabs.forEach(b=>b.onclick=()=>pilih(b.dataset.t));
+  async function sukses(r){ if(!r.ok){UI.toast(r.message,'bad');return;} API.setSesi({token:r.data.token,me:r.data.me}); sessionStorage.clear(); location.href='app.html'; }
+  async function kirim(btn,aksi,d){btn.disabled=true;const h=btn.innerHTML;btn.textContent='Memeriksa…';try{await sukses(await API.panggil(aksi,d,{tanpaPaksaKeluar:true}));}finally{btn.disabled=false;btn.innerHTML=h;}}
+  $('#murid').onsubmit=e=>{e.preventDefault();kirim($('button',e.target),'auth.loginMurid',{nis:$('#nis').value,sandi:$('#sm').value});};
+  $('#wali').onsubmit=e=>{e.preventDefault();kirim($('button',e.target),'auth.loginWali',{wa:$('#wa').value,sandi:$('#sw').value});};
+  /* Google */
+  API.panggil('auth.config',{},{tanpaPaksaKeluar:true}).then(r=>{
+    if(!r.ok){$('#gpesan').innerHTML='<span class="err">'+esc(r.message)+'</span>';return;}
+    if(!r.data.googleClientId){$('#gpesan').innerHTML='Login Google belum diaktifkan oleh admin. Gunakan <b>Akses darurat</b> untuk mengisi Client ID.';return;}
+    UI.memuatSkrip('https://accounts.google.com/gsi/client').then(()=>{google.accounts.id.initialize({client_id:r.data.googleClientId,callback:async x=>{sukses(await API.panggil('auth.loginGoogle',{idToken:x.credential},{tanpaPaksaKeluar:true}));}});google.accounts.id.renderButton($('#gbtn'),{theme:'outline',size:'large',text:'signin_with',locale:'id',width:360});}).catch(()=>$('#gpesan').textContent='Gagal memuat Google Sign-In.');
+  });
+  /* darurat */
+  $('#dar').onclick=e=>{e.preventDefault();const m=UI.modal({judul:'Akses darurat',ukuran:'sm',isi:'<p class="muted small" style="margin-bottom:12px">Hanya untuk Super Admin bila login Google belum siap. Setiap pemakaian dicatat.</p><div class="col">'+UI.fld('Nama pengguna','u',{})+UI.fld('Kata sandi','p',{tipe:'password'})+'</div>',tombol:[{teks:'Batal'},{teks:'Masuk',kelas:'btn-pri',tetap:true,aksi:async()=>{const f=UI.baca(m.body);const r=await API.panggil('auth.loginDarurat',{username:f.u,password:f.p},{tanpaPaksaKeluar:true});if(r.ok){await sukses(r);}else{UI.toast(r.message,'bad');return false;}}}]});};
+  /* lupa sandi OTP */
+  $('#lupa').onclick=e=>{e.preventDefault();const j=e.target.dataset.j;let tahap=1;
+    const m=UI.modal({judul:'Atur ulang kata sandi',ukuran:'sm',isi:'<div id="ot"></div>',tombol:[{teks:'Tutup'},{teks:'Kirim kode OTP',kelas:'btn-pri',tetap:true,aksi:async b=>{
+      const f=UI.baca(m.body);
+      if(tahap===1){const r=await API.panggil('auth.lupaSandiOtp',{jenis:j,ref:f.ref},{tanpaPaksaKeluar:true});UI.toast(r.message,r.ok?'ok':'bad');if(r.ok){tahap=2;ot(2);}return false;}
+      const r=await API.panggil('auth.resetSandiOtp',{jenis:j,ref:f.ref,otp:f.otp,baru:f.baru},{tanpaPaksaKeluar:true});UI.toast(r.message,r.ok?'ok':'bad');if(!r.ok)return false;}}]});
+    function ot(t){$('#ot',m.body).innerHTML='<div class="col">'+UI.fld(j==='WALI'?'Nomor WhatsApp':'NIS','ref',{val:(UI.baca(m.body).ref||'')})+(t===2?UI.fld('Kode OTP (6 angka)','otp',{inputmode:'numeric',maks:6})+UI.fld('Kata sandi baru','baru',{tipe:'password',hint:'Minimal 8 karakter, huruf besar, huruf kecil, dan angka.'}):'')+'</div>';if(t===2)$$('.md-f button',m.el)[1].textContent='Atur ulang sandi';}
+    ot(1);};
+})();
+</script></body></html>
